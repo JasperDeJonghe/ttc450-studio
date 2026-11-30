@@ -3,6 +3,7 @@ import ClipperLib from 'clipper-lib';
 import { worldPaths, worldBox } from './shapes.js';
 import { calcFeeds, cutWidthAt } from './materials.js';
 import { polyLen } from './geometry.js';
+import { StockModel } from './stockmodel.js';
 
 const SC = 1000;
 const toC = (pts) => pts.map(([x, y]) => ({ X: Math.round(x * SC), Y: Math.round(y * SC) }));
@@ -256,6 +257,29 @@ function orderPaths(list) {
   return out;
 }
 
+/** Snedes inkorten tot waar ze hout raken, en dat hout daarna als weggefreesd markeren. */
+function trimToMaterial(cuts, model, tool) {
+  const fp = model.footprint(tool);
+  const gap = Math.max(2, tool.d * 1.5);
+  const out = [];
+  for (const cut of cuts) {
+    if (cut.drill) {
+      const top = model.surfaceAt(cut.drill.x, cut.drill.y, fp);
+      if (top <= -cut.drill.depth + 0.01) continue;
+      cut.drill.top = Math.min(0, top);
+      model.stamp(cut.drill.x, cut.drill.y, -cut.drill.depth, fp);
+      out.push(cut);
+      continue;
+    }
+    const { pieces, samples, keep } = model.clip(cut.pts, fp, gap);
+    for (const pc of pieces) {
+      out.push({ pts: pc.pts, top: pc.top, link: pc.first ? cut.link : false, linkFeed: pc.first ? cut.linkFeed : false });
+    }
+    model.remove(samples, keep, fp);
+  }
+  return out;
+}
+
 /** Bouw de bewegingen voor een taak (één frees). */
 function buildMoves(job, project) {
   const m = project.machine;
@@ -269,28 +293,31 @@ function buildMoves(job, project) {
     for (const cut of e.cuts) {
       if (cut.drill) {
         const { x, y, depth, peck } = cut.drill;
+        const top = Math.min(0, cut.drill.top ?? 0);
+        const clearD = Math.min(safe, top + clear);
         if (pos.z < safe) push('r', pos.x, pos.y, safe, 0, oi);
         push('r', x, y, safe, 0, oi);
-        push('r', x, y, clear, 0, oi);
-        let zc = 0;
+        push('r', x, y, clearD, 0, oi);
+        let zc = top;
         while (zc > -depth + 1e-6) {
           const zn = Math.max(-depth, zc - peck);
-          if (zc < 0) push('r', x, y, zc + 0.3, 0, oi);
+          if (zc < top - 1e-6) push('r', x, y, zc + 0.3, 0, oi);
           push('p', x, y, zn, plunge, oi);
-          push('r', x, y, clear, 0, oi);
+          push('r', x, y, clearD, 0, oi);
           zc = zn;
         }
         continue;
       }
       const p0 = cut.pts[0];
       const dist = Math.hypot(pos.x - p0[0], pos.y - p0[1]);
-      if (cut.link && (dist < 0.01 || cut.linkFeed)) {
+      if (cut.link && (dist < 0.01 || (cut.linkFeed && dist <= job.tool.d))) {
         if (dist >= 0.01) push('c', p0[0], p0[1], pos.z, feed, oi);
         if (Math.abs(p0[2] - pos.z) > 1e-6) push(p0[2] < pos.z ? 'p' : 'c', p0[0], p0[1], p0[2], plunge, oi);
       } else {
         if (pos.z < safe) push('r', pos.x, pos.y, safe, 0, oi);
         push('r', p0[0], p0[1], safe, 0, oi);
-        push('r', p0[0], p0[1], Math.min(safe, Math.max(p0[2], 0) + clear), 0, oi);
+        // snel zakken tot vlak boven het hout (dat kan al lager liggen door eerdere bewerkingen)
+        push('r', p0[0], p0[1], Math.min(safe, Math.max(p0[2], Math.min(0, cut.top ?? 0)) + clear), 0, oi);
         push('p', p0[0], p0[1], p0[2], plunge, oi);
       }
       for (let i = 1; i < cut.pts.length; i++) {
@@ -331,6 +358,7 @@ export function computeCAM(project) {
   }
 
   let cutThrough = null;
+  const model = new StockModel(st);
   for (const op of project.operations) {
     if (op.enabled === false) continue;
     const opName = op.name || OP_TYPES[op.type]?.name;
@@ -361,6 +389,14 @@ export function computeCAM(project) {
     try { cuts = opCuts(op, shapes, p, project, warn); }
     catch (e) { console.error(e); warn('Fout bij berekenen: ' + e.message); }
     if (!cuts.length) continue;
+
+    // alleen frezen waar nog hout zit (rekening houdend met eerdere bewerkingen)
+    const before = cuts.length;
+    cuts = trimToMaterial(cuts, model, p.tool);
+    if (!cuts.length) {
+      warn(before ? 'Deze bewerking zou alleen door de lucht frezen: dit gebied is al weggefreesd door een eerdere bewerking. De diepte wordt gemeten vanaf de bovenkant van het hout; maak ze groter dan de vorige bewerking.' : 'Niets te frezen.');
+      continue;
+    }
 
     let job = jobs[jobs.length - 1];
     if (!job || job.tool.id !== p.tool.id) { job = { tool: p.tool, ops: [] }; jobs.push(job); }
