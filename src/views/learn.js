@@ -22,13 +22,35 @@ export function exampleProject() {
   return P;
 }
 
+/** Testproject: pocket in een pocket, daarna uitzagen. Toont dat de frees pas begint waar nog hout zit. */
+export function testProject() {
+  const P = defaultProject(store.project);
+  P.name = 'Test: pocket in pocket';
+  P.stock = { w: 200, h: 150, t: 10, material: 'plywood', originXY: 'lower-left', originZ: 'top' };
+  const outer = newShape('ellipse', { w: 107, h: 107 }, 46.5, 21.5); outer.name = 'Rand';
+  const ring = newShape('ellipse', { w: 86, h: 86 }, 57, 32); ring.name = 'Ronde pocket';
+  const square = newShape('rect', { w: 33, h: 33, r: 0 }, 83.5, 58.5); square.name = 'Vierkante pocket';
+  P.shapes.push(outer, ring, square);
+  const f = P.tools.find((t) => t.type === 'flat' && Math.abs(t.d - 3.175) < 0.01) || P.tools.find((t) => t.type === 'flat') || P.tools[0];
+  const base = { enabled: true, toolId: f.id, side: 'outside', auto: true, direction: 'conventional', ramp: true, tabs: { enabled: false, count: 4, width: 6, height: 1.5 }, peck: 2, stepover: 0.4 };
+  P.operations.push(
+    { ...base, id: uid('op'), name: 'Ronde pocket 5 mm', type: 'pocket', shapeIds: [ring.id], depth: 5 },
+    { ...base, id: uid('op'), name: 'Vierkante pocket 6 mm', type: 'pocket', shapeIds: [square.id], depth: 6 },
+    { ...base, id: uid('op'), name: 'Uitzagen', type: 'profile', shapeIds: [outer.id], depth: 10.2, tabs: { enabled: true, count: 4, width: 6, height: 1.5 } },
+  );
+  return P;
+}
+
 export function renderLearn(el, goto) {
   el.innerHTML = `
   <article class="learn">
     <header>
       <h1>CNC frezen met de TTC450</h1>
       <p class="lead">Alles wat je nodig hebt om van tekening naar gefreesd stuk hout te gaan. Lees dit één keer helemaal door voor je eerste project.</p>
-      <p><button class="btn primary" data-act="example">Voorbeeldproject laden: onderzetter in eik</button></p>
+      <div class="btnrow">
+        <button class="btn primary" data-act="example">Voorbeeldproject laden: onderzetter in eik</button>
+        <button class="btn" data-act="test" data-tip="Een vierkante pocket (6 mm) in een ronde pocket (5 mm), daarna uitzagen met tabs. In de simulatie zie je dat de tweede pocket pas begint te frezen op de bodem van de eerste.">Testproject laden: pocket in pocket</button>
+      </div>
     </header>
 
     <nav class="toc">
@@ -144,6 +166,7 @@ export function renderLearn(el, goto) {
   el.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act="example"]');
     if (a) { replaceProject(exampleProject()); goto('design'); }
+    if (e.target.closest('[data-act="test"]')) { replaceProject(testProject()); goto('preview'); }
     const t = e.target.closest('.toc a');
     if (t) { e.preventDefault(); el.querySelector(t.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); }
   });
