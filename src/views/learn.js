@@ -1,31 +1,12 @@
 // Tabblad "Leren": uitleg voor beginners + voorbeeldproject.
 import { replaceProject, store, defaultProject } from '../state.js';
-import { newShape, worldBox, setShapePos } from '../shapes.js';
+import { newShape } from '../shapes.js';
 import { uid } from '../state.js';
 
+/** Voorbeeldproject: onderlegger met een vierkante pocket in een ronde pocket, daarna uitzagen met tabs. */
 export function exampleProject() {
   const P = defaultProject(store.project);
-  P.name = 'Onderzetter in eik';
-  P.stock = { w: 120, h: 120, t: 8, material: 'hardwood', originXY: 'lower-left', originZ: 'top' };
-  const disc = newShape('ellipse', { w: 100, h: 100 }, 10, 10); disc.name = 'Rand';
-  const ring = newShape('ellipse', { w: 88, h: 88 }, 16, 16); ring.name = 'Sierring';
-  const text = newShape('text', { text: 'EIK', size: 30, font: 'inter', align: 'center', lineHeight: 1.2 }, 0, 0); text.name = 'Tekst';
-  P.shapes.push(disc, ring, text);
-  const b = worldBox(text);
-  setShapePos(text, 60 - b.w / 2, 60 - b.h / 2);
-  const v = P.tools.find((t) => t.type === 'vbit') || P.tools[0];
-  const f = P.tools.find((t) => t.type === 'flat') || P.tools[0];
-  P.operations.push(
-    { id: uid('op'), name: 'Tekst en ring graveren', type: 'engrave', enabled: true, shapeIds: [ring.id, text.id], toolId: v.id, depth: 0.6, side: 'on', auto: true, direction: 'conventional', ramp: true, tabs: { enabled: false, count: 4, width: 6, height: 1.5 }, peck: 2, stepover: 0.4 },
-    { id: uid('op'), name: 'Onderzetter uitzagen', type: 'profile', enabled: true, shapeIds: [disc.id], toolId: f.id, depth: 8.2, side: 'outside', auto: true, direction: 'conventional', ramp: true, tabs: { enabled: true, count: 3, width: 5, height: 1.5 }, peck: 2, stepover: 0.4 },
-  );
-  return P;
-}
-
-/** Testproject: pocket in een pocket, daarna uitzagen. Toont dat de frees pas begint waar nog hout zit. */
-export function testProject() {
-  const P = defaultProject(store.project);
-  P.name = 'Test: pocket in pocket';
+  P.name = 'Onderlegger met dubbele pocket';
   P.stock = { w: 200, h: 150, t: 10, material: 'plywood', originXY: 'lower-left', originZ: 'top' };
   const outer = newShape('ellipse', { w: 107, h: 107 }, 46.5, 21.5); outer.name = 'Rand';
   const ring = newShape('ellipse', { w: 86, h: 86 }, 57, 32); ring.name = 'Ronde pocket';
@@ -47,10 +28,7 @@ export function renderLearn(el, goto) {
     <header>
       <h1>CNC frezen met de TTC450</h1>
       <p class="lead">Alles wat je nodig hebt om van tekening naar gefreesd stuk hout te gaan. Lees dit één keer helemaal door voor je eerste project.</p>
-      <div class="btnrow">
-        <button class="btn primary" data-act="example">Voorbeeldproject laden: onderzetter in eik</button>
-        <button class="btn" data-act="test" data-tip="Een vierkante pocket (6 mm) in een ronde pocket (5 mm), daarna uitzagen met tabs. In de simulatie zie je dat de tweede pocket pas begint te frezen op de bodem van de eerste.">Testproject laden: pocket in pocket</button>
-      </div>
+      <p><button class="btn primary" data-act="example" data-tip="Een vierkante pocket (6 mm) in een ronde pocket (5 mm), daarna uitzagen met tabs. In de simulatie zie je dat de tweede pocket pas begint te frezen op de bodem van de eerste.">Voorbeeldproject laden: onderlegger met dubbele pocket</button></p>
     </header>
 
     <nav class="toc">
@@ -166,7 +144,6 @@ export function renderLearn(el, goto) {
   el.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act="example"]');
     if (a) { replaceProject(exampleProject()); goto('design'); }
-    if (e.target.closest('[data-act="test"]')) { replaceProject(testProject()); goto('preview'); }
     const t = e.target.closest('.toc a');
     if (t) { e.preventDefault(); el.querySelector(t.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); }
   });
